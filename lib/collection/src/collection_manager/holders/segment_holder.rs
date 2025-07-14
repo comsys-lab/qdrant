@@ -168,12 +168,12 @@ impl<'s> SegmentHolder {
         base_addr: usize,
         index_addr: usize,
     ) -> Option<(SegmentId, VectorOffsetType)> {
-        println!("[debug] ▶ resolve_base_and_index_address()");
-        println!("[debug]     base_addr  = {:#x}", base_addr);
-        println!("[debug]     index_addr = {:#x}", index_addr);
+        // println!("[debug] ▶ resolve_base_and_index_address()");
+        // println!("[debug]     base_addr  = {:#x}", base_addr);
+        // println!("[debug]     index_addr = {:#x}", index_addr);
 
         for (segment_id, locked_segment) in self.iter() {
-            println!("[debug] 🔍 checking segment_id = {}", segment_id);
+            // println!("[debug] 🔍 checking segment_id = {}", segment_id);
             let segment_arc = locked_segment.get();
             let guard = segment_arc.read();
             let segment_entry = &*guard;
@@ -190,13 +190,13 @@ impl<'s> SegmentHolder {
                     if let Some(enum_ref) = (&*storage_ref as &dyn Any).downcast_ref::<VectorStorageEnum>() {
 						match enum_ref {
 							VectorStorageEnum::DenseAppendableMemmap(storage) => {
-								println!("[debug]    ✔ matched DenseAppendableMemmap");
+								// println!("[debug]    ✔ matched DenseAppendableMemmap");
 
 								// Try f32
 								if let Some(casted) = (&**storage as &dyn Any)
 									.downcast_ref::<AppendableMmapDenseVectorStorage<f32, ChunkedMmapVectors<f32>>>()
 								{
-									println!("[debug]       → matched DenseAppendableMemmap<f32>");
+									// println!("[debug]       → matched DenseAppendableMemmap<f32>");
 									if let Some(chunked) = casted.get_chunked_vectors() {
 										if let Some((chunk_index, dim)) = chunked.find_chunk_by_base_addr(base_addr) {
 											let vector_size = dim * std::mem::size_of::<f32>();
@@ -204,7 +204,7 @@ impl<'s> SegmentHolder {
 											let index_in_chunk = offset_bytes / vector_size;
 											let global_index = chunk_index * chunked.chunk_size_vectors() + index_in_chunk;
 
-											println!("[debug]         → found chunk_index = {}, global_index = {}", chunk_index, global_index);
+											// println!("[debug]         → found chunk_index = {}, global_index = {}", chunk_index, global_index);
 											return Some((*segment_id, global_index as VectorOffsetType));
 										}
 									}
@@ -214,7 +214,7 @@ impl<'s> SegmentHolder {
 								else if let Some(casted) = (&**storage as &dyn Any)
 									.downcast_ref::<AppendableMmapDenseVectorStorage<u8, ChunkedMmapVectors<u8>>>()
 								{
-									println!("[debug]       → matched DenseAppendableMemmap<u8>");
+									// println!("[debug]       → matched DenseAppendableMemmap<u8>");
 									if let Some(chunked) = casted.get_chunked_vectors() {
 										if let Some((chunk_index, dim)) = chunked.find_chunk_by_base_addr(base_addr) {
 											let vector_size = dim;
@@ -222,19 +222,19 @@ impl<'s> SegmentHolder {
 											let index_in_chunk = offset_bytes / vector_size;
 											let global_index = chunk_index * chunked.chunk_size_vectors() + index_in_chunk;
 
-											println!("[debug]         → found chunk_index = {}, global_index = {}", chunk_index, global_index);
+											// println!("[debug]         → found chunk_index = {}, global_index = {}", chunk_index, global_index);
 											return Some((*segment_id, global_index as VectorOffsetType));
 										}
 									}
 								}
 
 								else {
-									println!("[debug]       ⚠️ failed to downcast DenseAppendableMemmap");
+									// println!("[debug]       ⚠️ failed to downcast DenseAppendableMemmap");
 								}
 							}
 
 							VectorStorageEnum::DenseAppendableInRam(storage) => {
-								println!("[debug]✔ matched DenseAppendableInRam");
+								// println!("[debug]✔ matched DenseAppendableInRam");
 
 								if let Some(casted) = (&**storage as &dyn Any)
 									.downcast_ref::<AppendableMmapDenseVectorStorage<f32, InRamPersistedVectors<f32>>>()
@@ -247,14 +247,14 @@ impl<'s> SegmentHolder {
 											let index_in_chunk = offset_bytes / vector_size;
 											let global_index = chunk_index * chunked.chunk_size_vectors() + index_in_chunk;
 
-											println!("[debug]         → found chunk_index = {}, global_index = {}", chunk_index, global_index);
+											// println!("[debug]         → found chunk_index = {}, global_index = {}", chunk_index, global_index);
 											return Some((*segment_id, global_index as VectorOffsetType));
 										}
 									}
 								}
 
 								else {
-									println!("[debug]       ⚠️ failed to downcast DenseAppendableInRam");
+									// println!("[debug]       ⚠️ failed to downcast DenseAppendableInRam");
 								}
 							}
 

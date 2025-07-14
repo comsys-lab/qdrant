@@ -502,7 +502,7 @@ impl IdTracker for ImmutableIdTracker {
 		b: PointOffsetType,
 	) -> OperationResult<()> {
 		if a == b {
-			println!("🟡 swap_offsets: a == b ({a}), skipping.");
+			// println!("🟡 swap_offsets: a == b ({a}), skipping.");
 			return Ok(());
 		}
 
@@ -511,19 +511,19 @@ impl IdTracker for ImmutableIdTracker {
 			return Err(OperationError::service_error("offset out of range"));
 		}
 
-		println!("🔁 Swapping offsets: a = {}, b = {}", a, b);
+		// println!("🔁 Swapping offsets: a = {}, b = {}", a, b);
 
 		// Step 1: PointMappings의 ID ↔ offset swap
 		let ext_a_before = self.mappings.external_id(a);
 		let ext_b_before = self.mappings.external_id(b);
-		println!("🆔 [Before] external_id(a) = {:?}, external_id(b) = {:?}", ext_a_before, ext_b_before);
+		// println!("🆔 [Before] external_id(a) = {:?}, external_id(b) = {:?}", ext_a_before, ext_b_before);
 
 		self.mappings.swap_internal_offsets(a, b)?;
 
 		// Step 2: 삭제 비트 swap
 		let del_a = self.deleted_wrapper.get(a as usize).expect("bit out of bounds");
 		let del_b = self.deleted_wrapper.get(b as usize).expect("bit out of bounds");
-		println!("🗑 deleted bit before swap: del_a = {}, del_b = {}", del_a, del_b);
+		// println!("🗑 deleted bit before swap: del_a = {}, del_b = {}", del_a, del_b);
 
 		self.deleted_wrapper.set(a as usize, del_b);
 		self.deleted_wrapper.set(b as usize, del_a);
@@ -531,7 +531,7 @@ impl IdTracker for ImmutableIdTracker {
 		// Step 3: 버전 정보 swap
 		let ver_a = self.internal_to_version[a as usize];
 		let ver_b = self.internal_to_version[b as usize];
-		println!("📦 version before swap: ver_a = {}, ver_b = {}", ver_a, ver_b);
+		// println!("📦 version before swap: ver_a = {}, ver_b = {}", ver_a, ver_b);
 
 		self.internal_to_version.swap(a as usize, b as usize);
 
@@ -540,9 +540,9 @@ impl IdTracker for ImmutableIdTracker {
 
 		let ext_a_after = self.mappings.external_id(a);
 		let ext_b_after = self.mappings.external_id(b);
-		println!("🆔 [After] external_id(a) = {:?}, external_id(b) = {:?}", ext_a_after, ext_b_after);
+		// println!("🆔 [After] external_id(a) = {:?}, external_id(b) = {:?}", ext_a_after, ext_b_after);
 
-		println!("✅ swap_offsets completed.\n\n");
+		// println!("✅ swap_offsets completed.\n\n");
 
 		Ok(())
 	}

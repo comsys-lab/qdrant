@@ -64,14 +64,14 @@ impl<T: PrimitiveVectorElement + std::fmt::Debug, S: ChunkedVectorStorage<T>> De
     }
 
     fn get_dense(&self, key: PointOffsetType) -> &[T] {
-		self.vectors
-		.get(key as VectorOffsetType)
-		.expect("mmap vector not found")
-        // let vector = self.vectors
-        // .get(key as VectorOffsetType)
-        // .expect("mmap vector not found");
-        // eprintln!("key: { }, vector: {:?}, thread id: {:?}", key, vector.as_ptr(), std::thread::current().id());
-        // vector
+		// self.vectors
+		// .get(key as VectorOffsetType)
+		// .expect("mmap vector not found")
+        let vector = self.vectors
+        .get(key as VectorOffsetType)
+        .expect("mmap vector not found");
+        eprintln!("key: { }, vector: {:?}, thread id: {:?}", key, vector.as_ptr(), std::thread::current().id());
+        vector
     }
 
     fn get_dense_batch<'a>(&'a self, keys: &[PointOffsetType], vectors: &mut [&'a [T]]) {
@@ -182,7 +182,7 @@ impl<T: PrimitiveVectorElement + Debug, S: ChunkedVectorStorage<T>> VectorStorag
 		b: PointOffsetType,
 	) -> OperationResult<()> {
 		if a == b {
-			println!("🟡 swap_vectors: a == b ({a}), skipping.");
+			// println!("🟡 swap_vectors: a == b ({a}), skipping.");
 			return Ok(());
 		}
 
@@ -191,20 +191,20 @@ impl<T: PrimitiveVectorElement + Debug, S: ChunkedVectorStorage<T>> VectorStorag
 		let vec_b = self.vectors.get(b as VectorOffsetType).expect("vector B not found");
 
 		// 2. 디버깅 출력: 스왑 전
-		println!("🔁 swap_vectors: a = {}, b = {}", a, b);
-		println!("📦 Before swap:");
-		println!(
-			"   ↪ vector[{}] = {:?}, addr = {:p}",
-			a,
-			&vec_a[..vec_a.len().min(5)],
-			vec_a.as_ptr()
-		);
-		println!(
-			"   ↪ vector[{}] = {:?}, addr = {:p}",
-			b,
-			&vec_b[..vec_b.len().min(5)],
-			vec_b.as_ptr()
-		);
+		// println!("🔁 swap_vectors: a = {}, b = {}", a, b);
+		// println!("📦 Before swap:");
+		// println!(
+		// 	"   ↪ vector[{}] = {:?}, addr = {:p}",
+		// 	a,
+		// 	&vec_a[..vec_a.len().min(5)],
+		// 	vec_a.as_ptr()
+		// );
+		// println!(
+		// 	"   ↪ vector[{}] = {:?}, addr = {:p}",
+		// 	b,
+		// 	&vec_b[..vec_b.len().min(5)],
+		// 	vec_b.as_ptr()
+		// );
 		
 		// 3. 벡터 복사 & 삽입
 		let buf_a = vec_a.to_vec();
@@ -213,24 +213,24 @@ impl<T: PrimitiveVectorElement + Debug, S: ChunkedVectorStorage<T>> VectorStorag
 		self.vectors.insert(b as VectorOffsetType, &buf_a)?;
 
 		// 4. 디버깅 출력: 스왑 후
-		let new_a = self.vectors.get(a as VectorOffsetType).expect("vector A missing post-swap");
-		let new_b = self.vectors.get(b as VectorOffsetType).expect("vector B missing post-swap");
+		// let new_a = self.vectors.get(a as VectorOffsetType).expect("vector A missing post-swap");
+		// let new_b = self.vectors.get(b as VectorOffsetType).expect("vector B missing post-swap");
 
-		println!("📦 After swap:");
-		println!(
-			"   ↪ vector[{}] = {:?}, addr = {:p}",
-			a,
-			&new_a[..new_a.len().min(5)],
-			new_a.as_ptr()
-		);
-		println!(
-			"   ↪ vector[{}] = {:?}, addr = {:p}",
-			b,
-			&new_b[..new_b.len().min(5)],
-			new_b.as_ptr()
-		);
+		// println!("📦 After swap:");
+		// println!(
+		// 	"   ↪ vector[{}] = {:?}, addr = {:p}",
+		// 	a,
+		// 	&new_a[..new_a.len().min(5)],
+		// 	new_a.as_ptr()
+		// );
+		// println!(
+		// 	"   ↪ vector[{}] = {:?}, addr = {:p}",
+		// 	b,
+		// 	&new_b[..new_b.len().min(5)],
+		// 	new_b.as_ptr()
+		// );
 
-		println!("✅ swap_vectors completed.\n\n");
+		// println!("✅ swap_vectors completed.\n\n");
 
 		Ok(())
 	}
@@ -368,7 +368,7 @@ impl<T: PrimitiveVectorElement + Debug, S: ChunkedVectorStorage<T> + Any> Append
 
 		// 1. 직접 ChunkedMmapVectors인 경우
 		if let Some(chunked) = any.downcast_ref::<ChunkedMmapVectors<T>>() {
-			println!("[debug] matched: ChunkedMmapVectors<T>");
+			// println!("[debug] matched: ChunkedMmapVectors<T>");
 			return Some(chunked);
 		}
 

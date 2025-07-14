@@ -663,21 +663,21 @@ impl Segment {
 		a: PointOffsetType,
 		b: PointOffsetType,
 	) -> OperationResult<bool> {
-		println!("🔁 apply_reorder: Swapping a = {}, b = {}", a, b);
+		// println!("🔁 apply_reorder: Swapping a = {}, b = {}", a, b);
 
 		// Step 1: ID tracker swap
-		println!("📌 Step 1: Swapping ID tracker...");
-		let t1 = Instant::now();
+		// println!("📌 Step 1: Swapping ID tracker...");
+		// let t1 = Instant::now();
 		self.id_tracker.borrow_mut().swap_offsets(a, b)?;
-		println!("✅ ID tracker swap complete. ⏱ elapsed: {:.3?}", t1.elapsed());
+		// println!("✅ ID tracker swap complete. ⏱ elapsed: {:.3?}", t1.elapsed());
 
 		// Step 2: Vector swap
-		println!("📌 Step 2: Swapping vector positions...");
-		let t2 = Instant::now();
+		// println!("📌 Step 2: Swapping vector positions...");
+		// let t2 = Instant::now();
 		for vd in self.vector_data.values_mut() {
 			vd.vector_storage.borrow_mut().swap_vectors(a, b)?;
 		}
-		println!("✅ Vector swap complete. ⏱ elapsed: {:.3?}", t2.elapsed());
+		// println!("✅ Vector swap complete. ⏱ elapsed: {:.3?}", t2.elapsed());
 
 		// Step 3: Rebuild HNSW
 		// println!("📌 Step 3: Rebuilding vector index (HNSW)...");
@@ -697,7 +697,7 @@ impl Segment {
 		// }
 		// println!("⏱ Rebuild step elapsed: {:.3?}", t3.elapsed());
 
-		println!("🎉 apply_reorder completed successfully.");
+		// println!("🎉 apply_reorder completed successfully.");
 		Ok(true)
 	}
 	pub fn rebuild_graph(&mut self) -> OperationResult<bool> {

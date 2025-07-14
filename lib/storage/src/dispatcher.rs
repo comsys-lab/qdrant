@@ -270,8 +270,8 @@ impl Dispatcher {
 		base_addr_b: usize,
 		index_addr_b: usize,
 	) -> Result<usize, StorageError> {
-		println!("[debug] 🔍 reorder by addr request: base_a = {:#x}, index_a = {:#x}, base_b = {:#x}, index_b = {:#x}",
-			base_addr_a, index_addr_a, base_addr_b, index_addr_b);
+		// println!("[debug] 🔍 reorder by addr request: base_a = {:#x}, index_a = {:#x}, base_b = {:#x}, index_b = {:#x}",
+		// 	base_addr_a, index_addr_a, base_addr_b, index_addr_b);
 
 		let toc_arc = self.toc(access, pass);
 		let collections = toc_arc.all_collections(access).await;
@@ -281,7 +281,7 @@ impl Dispatcher {
 				continue;
 			}
 
-			println!("[debug] ✅ matched collection: {}", collection_name);
+			// println!("[debug] ✅ matched collection: {}", collection_name);
 
 			let collection_guard = toc_arc.get_collection(&collection_pass).await?;
 			let collection = &*collection_guard;
@@ -293,9 +293,19 @@ impl Dispatcher {
 					let segment_holder = local_shard.segments();
 					let guard = segment_holder.read();
 
+					// let start = Instant::now();
 					let resolved_a = guard.resolve_base_and_index_address(base_addr_a, index_addr_a);
+					// let mid = Instant::now();
 					let resolved_b = guard.resolve_base_and_index_address(base_addr_b, index_addr_b);
-
+					// let end = Instant::now();
+					// println!(
+					// 	"[debug] ⏱ resolve_base_and_index_address: A = {:?}, B = {:?}, durations: A = {:?}, B = {:?}, total = {:?}",
+					// 	resolved_a,
+					// 	resolved_b,
+					// 	mid - start,
+					// 	end - mid,
+					// 	end - start,
+					// );
 					match (resolved_a, resolved_b) {
 						(Some((segment_id_a, id_a)), Some((segment_id_b, id_b))) => {
 							if segment_id_a != segment_id_b {
@@ -305,7 +315,7 @@ impl Dispatcher {
 							}
 
 							if let Some(locked_segment) = guard.get(segment_id_a) {
-								println!("[debug] 🎯 matched segment_id = {} in shard = {}", segment_id_a, shard_id);
+								// println!("[debug] 🎯 matched segment_id = {} in shard = {}", segment_id_a, shard_id);
 								let segment = locked_segment.get();
 								let mut seg_write = segment.write();
 
@@ -316,7 +326,7 @@ impl Dispatcher {
 										backtrace: None,
 									})?;
 
-								println!("[debug] ✅ reorder applied by address");
+								// println!("[debug] ✅ reorder applied by address");
 								return Ok(1);
 							}
 						}
@@ -364,7 +374,7 @@ impl Dispatcher {
 					let segment_holder = local_shard.segments();
 					let guard = segment_holder.read();
 
-					for (_segment_id, locked_segment) in guard.iter() {
+					for (segment_id, locked_segment) in guard.iter() {
 						let segment = locked_segment.get();
 						let mut seg_write = segment.write();
 						println!("[debug] 🧩 rebuilding segment_id = {}", segment_id);
@@ -376,11 +386,12 @@ impl Dispatcher {
 							})?;
 
 						rebuilt += 1;
+						println!("[debug] ✅ rebuilt {} segment(s)", rebuilt);
 					}
 				}
 			}
 
-			println!("[debug] ✅ rebuilt {} segment(s)", rebuilt);
+			
 			return Ok(rebuilt);
 		}
 
