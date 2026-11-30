@@ -1,27 +1,24 @@
 # Bauhaus: Restructuring Vector Database for LLM Retrieval on CXL-Based Tiered Memory
 
-Bauhaus is a software-based memory management technique for retrieval-augmented generation (RAG) workloads on Compute Express Link (CXL)-based tiered memory systems. Bauhaus monitors memory accesses at embedding vector granularity and reorders frequently accessed vectors into contiguous memory pages to improve host memory utilization.
+## Overview
 
-This repository contains the vector database component of Bauhaus, based on **Qdrant 1.12.6**. The modified Qdrant server receives reordering pairs, swaps vector positions and ID mappings, and rebuilds Hierarchical Navigable Small World (HNSW) indexes after reordering.
+Bauhaus is a software-based memory management technique for retrieval-augmented generation (RAG) on Compute Express Link (CXL)-based tiered memory systems. Page-level placement can promote pages containing both hot and cold embedding vectors, consuming host memory while leaving many hot vectors in the slower CXL tier.
 
-## Motivation
+Bauhaus uses Processor Event-Based Sampling (PEBS) and Virtual Memory Area (VMA) metadata to monitor and reorder embedding vectors at vector granularity. By clustering hot vectors into contiguous pages, Bauhaus increases hot-page density and improves the effectiveness of page promotion. Bauhaus is integrated into the Heterogeneous Memory Software Development Kit (HMSDK) developed and publicly released by SK hynix.
 
-HNSW traversal produces irregular memory accesses, while a small subset of embedding vectors receives a large share of accesses. Hot and cold vectors often share the same memory page. Page-level promotion therefore consumes host memory with cold data while other hot vectors remain in the slower CXL tier.
+The paper evaluates Bauhaus on a production-grade CXL platform across embedding models, datasets, and CXL-to-host memory ratios, reporting 42.0% higher throughput than the baseline and 15.8% higher throughput than HMSDK. These results describe the complete Bauhaus system under the paper's evaluated conditions.
 
-Bauhaus combines embedding-aware monitoring with data reordering. The kernel maps sampled virtual addresses to individual vectors using Virtual Memory Area (VMA) metadata and generates swap pairs that move hot vectors into a contiguous **hot zone**. The modified vector database applies these pairs, increasing hot-vector density within pages and improving the effectiveness of memory tiering.
+## This Repository
 
-Bauhaus builds on the Heterogeneous Memory Software Development Kit (HMSDK). The paper reports 42.0% higher throughput than the baseline and 15.8% higher throughput than HMSDK on the evaluated CXL platform. These results describe the complete Bauhaus system.
-
-## Architecture
-
-| Component | Location | Responsibility |
-|---|---|---|
-| **PEBS sampler** | Kernel space | Uses Processor Event-Based Sampling (PEBS) and VMA metadata to maintain per-vector access counts and a histogram. |
-| **Reordering pair generator** | Kernel space | Pairs hot vectors outside the hot zone with cold vectors inside it. |
-| **Reordering Agent** | User space | Reads pairs from `/proc/reorder_info` and submits them to Qdrant. |
-| **Reordering module** | This Qdrant fork | Resolves addresses, swaps vector positions and ID mappings, and exposes an API for HNSW rebuilding. |
+This repository contains the vector database component of Bauhaus, based on **Qdrant 1.12.6**. The modified server receives reordering pairs from the Reordering Agent, swaps vector positions and ID mappings, and rebuilds Hierarchical Navigable Small World (HNSW) indexes after reordering.
 
 The kernel and Agent source is maintained in [comsys-lab/HMSDK_CXL_Private](https://github.com/comsys-lab/HMSDK_CXL_Private). Access to that repository is required to use the complete system.
+
+## Paper
+
+Kyungbin Kim et al., **“Bauhaus: Restructuring Vector Database for LLM Retrieval on CXL-Based Tiered Memory,”** IEEE Transactions on Computers, vol. 75, no. 4, pp. 1309–1322, April 2026. Published online: January 28, 2026.
+
+[IEEE Xplore](https://ieeexplore.ieee.org/document/11363378/) · DOI: [10.1109/TC.2026.3656215](https://doi.org/10.1109/TC.2026.3656215)
 
 ## Requirements
 
@@ -178,12 +175,6 @@ These endpoints operate on local shards. Distributed reordering across remote re
 | `lib/segment/src/id_tracker/immutable_id_tracker.rs` | ID mappings, deletion bits, and version swaps for the immutable tracker |
 | `lib/segment/src/vector_storage/dense/appendable_dense_vector_storage.rs` | Appendable dense-vector swap implementation |
 | `lib/segment/src/index/hnsw_index/hnsw.rs` | HNSW reconstruction |
-
-## Paper
-
-Kyungbin Kim et al., **“Bauhaus: Restructuring Vector Database for LLM Retrieval on CXL-Based Tiered Memory,”** IEEE Transactions on Computers, vol. 75, no. 4, April 2026.
-
-DOI: [10.1109/TC.2026.3656215](https://doi.org/10.1109/TC.2026.3656215)
 
 ## Acknowledgments and License
 
