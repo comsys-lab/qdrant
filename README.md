@@ -1,232 +1,192 @@
-<p align="center">
-  <img height="100" src="https://github.com/qdrant/qdrant/raw/master/docs/logo.svg" alt="Qdrant">
-</p>
+# Bauhaus: Restructuring Vector Database for LLM Retrieval on CXL-Based Tiered Memory
 
-<p align="center">
-    <b>Vector Search Engine for the next generation of AI applications</b>
-</p>
+Bauhaus is a software-based memory management technique for retrieval-augmented generation (RAG) workloads on Compute Express Link (CXL)-based tiered memory systems. Bauhaus monitors memory accesses at embedding vector granularity and reorders frequently accessed vectors into contiguous memory pages to improve host memory utilization.
 
-<p align=center>
-    <a href="https://github.com/qdrant/qdrant/actions/workflows/rust.yml"><img src="https://img.shields.io/github/actions/workflow/status/qdrant/qdrant/rust.yml?style=flat-square" alt="Tests status"></a>
-    <a href="https://api.qdrant.tech/"><img src="https://img.shields.io/badge/Docs-OpenAPI%203.0-success?style=flat-square" alt="OpenAPI Docs"></a>
-    <a href="https://github.com/qdrant/qdrant/blob/master/LICENSE"><img src="https://img.shields.io/github/license/qdrant/qdrant?style=flat-square" alt="Apache 2.0 License"></a>
-    <a href="https://qdrant.to/discord"><img src="https://img.shields.io/discord/907569970500743200?logo=Discord&style=flat-square&color=7289da" alt="Discord"></a>
-    <a href="https://qdrant.to/roadmap"><img src="https://img.shields.io/badge/Roadmap-2024-bc1439.svg?style=flat-square" alt="Roadmap 2024"></a>
-    <a href="https://cloud.qdrant.io/"><img src="https://img.shields.io/badge/Qdrant-Cloud-24386C.svg?logo=cloud&style=flat-square" alt="Qdrant Cloud"></a>
-</p>
+This repository contains the vector database component of Bauhaus, based on **Qdrant 1.12.6**. The modified Qdrant server receives reordering pairs, swaps vector positions and ID mappings, and rebuilds Hierarchical Navigable Small World (HNSW) indexes after reordering.
 
-**Qdrant** (read: _quadrant_) is a vector similarity search engine and vector database.
-It provides a production-ready service with a convenient API to store, search, and manage points—vectors with an additional payload
-Qdrant is tailored to extended filtering support. It makes it useful for all sorts of neural-network or semantic-based matching, faceted search, and other applications.
+## Motivation
 
-Qdrant is written in Rust 🦀, which makes it fast and reliable even under high load. See [benchmarks](https://qdrant.tech/benchmarks/).
+HNSW traversal produces irregular memory accesses, while a small subset of embedding vectors receives a large share of accesses. Hot and cold vectors often share the same memory page. Page-level promotion therefore consumes host memory with cold data while other hot vectors remain in the slower CXL tier.
 
-With Qdrant, embeddings or neural network encoders can be turned into full-fledged applications for matching, searching, recommending, and much more!
+Bauhaus combines embedding-aware monitoring with data reordering. The kernel maps sampled virtual addresses to individual vectors using Virtual Memory Area (VMA) metadata and generates swap pairs that move hot vectors into a contiguous **hot zone**. The modified vector database applies these pairs, increasing hot-vector density within pages and improving the effectiveness of memory tiering.
 
-Qdrant is also available as a fully managed **[Qdrant Cloud](https://cloud.qdrant.io/)** ⛅ including a **free tier**.
+Bauhaus builds on the Heterogeneous Memory Software Development Kit (HMSDK). The paper reports 42.0% higher throughput than the baseline and 15.8% higher throughput than HMSDK on the evaluated CXL platform. These results describe the complete Bauhaus system.
 
-<p align="center">
-<strong><a href="docs/QUICK_START.md">Quick Start</a> • <a href="#clients">Client Libraries</a> • <a href="#demo-projects">Demo Projects</a> • <a href="#integrations">Integrations</a> • <a href="#contacts">Contact</a>
+## Architecture
 
-</strong>
-</p>
+| Component | Location | Responsibility |
+|---|---|---|
+| **PEBS sampler** | Kernel space | Uses Processor Event-Based Sampling (PEBS) and VMA metadata to maintain per-vector access counts and a histogram. |
+| **Reordering pair generator** | Kernel space | Pairs hot vectors outside the hot zone with cold vectors inside it. |
+| **Reordering Agent** | User space | Reads pairs from `/proc/reorder_info` and submits them to Qdrant. |
+| **Reordering module** | This Qdrant fork | Resolves addresses, swaps vector positions and ID mappings, and exposes an API for HNSW rebuilding. |
 
-## Getting Started
+The kernel and Agent source is maintained in [comsys-lab/HMSDK_CXL_Private](https://github.com/comsys-lab/HMSDK_CXL_Private). Access to that repository is required to use the complete system.
 
-### Python
+## Requirements
 
-```
-pip install qdrant-client
-```
+- A Linux environment and a Rust toolchain compatible with the repository's `Cargo.lock`. `Cargo.toml` declares Rust 1.77 as the minimum version.
+- Native build tools, including a C/C++ compiler, Clang/libclang, CMake, pkg-config, and the Protocol Buffers compiler.
+- The modified Bauhaus kernel and Reordering Agent for access-driven reordering.
+- A collection using the chunked vector storage recognized by the kernel and this fork's address resolver.
 
-The python client offers a convenient way to start with Qdrant locally:
+The address resolver implements paths for FP32 and UINT8 appendable mmap storage and FP32 appendable in-RAM storage. The kernel's file-based Qdrant mapping path requires compatible mapped chunk files.
 
-```python
-from qdrant_client import QdrantClient
-qdrant = QdrantClient(":memory:") # Create in-memory Qdrant instance, for testing, CI/CD
-# OR
-client = QdrantClient(path="path/to/db")  # Persists changes to disk, fast prototyping
-```
+For the kernel checkout documented alongside this fork, the Qdrant monitoring path assumes **384-dimensional FP32 vectors (1,536 bytes each)**. Change the kernel's vector-size setting before using a different dimension or datatype.
 
-### Client-Server
+## Build and Run
 
-To experience the full power of Qdrant locally, run the container with this command:
+Clone this fork and build the server:
 
 ```bash
-docker run -p 6333:6333 qdrant/qdrant
+git clone https://github.com/comsys-lab/qdrant.git
+cd qdrant
+cargo build --release --locked --bin qdrant
 ```
 
-Now you can connect to this with any client, including Python:
+Run from the repository root:
 
-```python
-qdrant = QdrantClient("http://localhost:6333") # Connect to existing Qdrant instance
+```bash
+./target/release/qdrant --config-path config/config.yaml
 ```
 
-Before deploying Qdrant to production, be sure to read our [installation](https://qdrant.tech/documentation/guides/installation/) and [security](https://qdrant.tech/documentation/guides/security/) guides.
+The default configuration stores data in `./storage` and exposes the HTTP API on port `6333`.
 
-### Clients
+Check that the server responds:
 
-Qdrant offers the following client libraries to help you integrate it into your application stack with ease:
+```bash
+curl --fail-with-body http://localhost:6333/collections
+```
 
-- Official:
-  - [Go client](https://github.com/qdrant/go-client)
-  - [Rust client](https://github.com/qdrant/rust-client)
-  - [JavaScript/TypeScript client](https://github.com/qdrant/qdrant-js)
-  - [Python client](https://github.com/qdrant/qdrant-client)
-  - [.NET/C# client](https://github.com/qdrant/qdrant-dotnet)
-  - [Java client](https://github.com/qdrant/java-client)
-- Community:
-  - [Elixir](https://hexdocs.pm/qdrant/readme.html)
-  - [PHP](https://github.com/hkulekci/qdrant-php)
-  - [Ruby](https://github.com/andreibondarev/qdrant-ruby)
-  - [Java](https://github.com/metaloom/qdrant-java-client)
+Use the server built from this fork. The standard Qdrant image and client-local in-memory mode do not include the Bauhaus HTTP endpoints.
 
-### Where do I go from here?
+The build commands above are source build instructions; this checkout has not yet been validated through a fresh build and end-to-end reproduction in the current session.
 
-- [Quick Start Guide](docs/QUICK_START.md)
-- End to End [Colab Notebook](https://colab.research.google.com/drive/1Bz8RSVHwnNDaNtDwotfPj0w7AYzsdXZ-?usp=sharing) demo with SentenceBERT and Qdrant
-- Detailed [Documentation](https://qdrant.tech/documentation/) are great starting points
-- [Step-by-Step Tutorial](https://qdrant.to/qdrant-tutorial) to create your first neural network project with Qdrant
+## Use Bauhaus with Qdrant
 
-## Demo Projects  <a href="https://replit.com/@qdrant"><img align="right" src="https://replit.com/badge/github/qdrant/qdrant" alt="Run on Repl.it"></a>
+### 1. Prepare the Collection
 
-### Discover Semantic Text Search 🔍
+Create a collection, load embedding vectors, and allow indexing and optimization to finish before monitoring. See the bundled [Qdrant Quick Start](docs/QUICK_START.md) for standard collection and point operations.
 
-Unlock the power of semantic embeddings with Qdrant, transcending keyword-based search to find meaningful connections in short texts. Deploy a neural search in minutes using a pre-trained neural network, and experience the future of text search. [Try it online!](https://qdrant.to/semantic-search-demo)
+For the accompanying kernel's current configuration, use 384-dimensional FP32 vectors and a storage layout exposing files matching:
 
-### Explore Similar Image Search - Food Discovery 🍕
+```text
+segments/<segment-id>/vector_storage/vectors/chunk_
+```
 
-There's more to discovery than text search, especially when it comes to food. People often choose meals based on appearance rather than descriptions and ingredients. Let Qdrant help your users find their next delicious meal using visual search, even if they don't know the dish's name. [Check it out!](https://qdrant.to/food-discovery)
+The included Agent targets the collection `wiki_passages` at `http://localhost:6333`. Update `POST_URL` and `REBUILD_URL` in `pebs_userspace/reordering_agent.c` and rebuild the Agent if your collection or endpoint differs.
 
-### Master Extreme Classification - E-commerce Product Categorization 📺
+### 2. Collect Access Information
 
-Enter the cutting-edge realm of extreme classification, an emerging machine learning field tackling multi-class and multi-label problems with millions of labels. Harness the potential of similarity learning models, and see how a pre-trained transformer model and Qdrant can revolutionize e-commerce product categorization. [Play with it online!](https://qdrant.to/extreme-classification-demo)
+Follow the kernel repository's README to boot the modified kernel, identify the Qdrant PID and cgroup, and run the monitoring control sequence:
 
-<details>
-<summary> More solutions </summary>
+1. Start history collection with `pebs_userspace start`.
+2. Run the history collection workload.
+3. Switch phases with `pebs_userspace history_end`.
+4. Run the access-counting workload.
+5. Generate swap pairs with `pebs_userspace reordering_data`.
 
-<table>
-    <tr>
-        <td width="30%">
-            <img src="https://qdrant.tech/content/images/text_search.png">
-        </td>
-        <td width="30%">
-            <img src="https://qdrant.tech/content/images/image_search.png">
-        </td>
-        <td width="30%">
-            <img src="https://qdrant.tech/content/images/recommendations.png">
-        </td>
-    </tr>
-    <tr>
-        <td>
-            Semantic Text Search
-        </td>
-        <td>
-            Similar Image Search
-        </td>
-        <td>
-            Recommendations
-        </td>
-    </tr>
-</table>
+This sequence reflects the current kernel checkout, which retains history-based prediction code. The `history_end` transition is needed before that checkout updates the hotness counters used for pair generation.
 
-<table>
-    <tr>
-        <td>
-            <img width="300px" src="https://qdrant.tech/content/images/chat_bots.png">
-        </td>
-        <td>
-            <img width="300px" src="https://qdrant.tech/content/images/matching_engines.png">
-        </td>
-        <td>
-            <img width="300px" src="https://qdrant.tech/content/images/anomalies_detection.png">
-        </td>
-    </tr>
-    <tr>
-        <td>
-            Chat Bots
-        </td>
-        <td>
-            Matching Engines
-        </td>
-        <td>
-            Anomaly Detection
-        </td>
-    </tr>
-</table>
+Each kernel output line contains:
 
-</details>
+```text
+base=0x..., hot=0x..., cold=0x...
+```
 
-## API
+These are virtual addresses in the monitored Qdrant process. Keep the process and its vector mappings stable between monitoring and reordering. Restarting Qdrant or rebuilding its segments can invalidate the addresses.
 
-### REST
+### 3. Apply Reordering Offline
 
-Online OpenAPI 3.0 documentation is available [here](https://api.qdrant.tech/).
-OpenAPI makes it easy to generate a client for virtually any framework or programming language.
+Pause query and update workloads and ensure background operations do not replace the monitored segments during reordering.
 
-You can also download raw OpenAPI [definitions](https://github.com/qdrant/qdrant/blob/master/docs/redoc/master/openapi.json).
+Run the Reordering Agent from the kernel repository:
 
-### gRPC
+```bash
+cd /path/to/HMSDK_CXL_Private/pebs_userspace
+./reordering_agent
+```
 
-For faster production-tier searches, Qdrant also provides a gRPC interface. You can find gRPC documentation [here](https://qdrant.tech/documentation/interfaces/#grpc-interface).
+The Agent submits each pair to the reordering endpoint, then requests HNSW rebuilding. A swap request does not rebuild HNSW by itself.
 
-## Features
+### 4. Resume the Workload
 
-### Filtering and Payload
+Inspect the Agent and server logs and confirm that all intended swaps and HNSW rebuilding completed successfully before resuming queries or updates. Stop monitoring using the kernel control tool when the monitoring session is finished.
 
-Qdrant can attach any JSON payloads to vectors, allowing for both the storage and filtering of data based on the values in these payloads.
-Payload supports a wide range of data types and query conditions, including keyword matching, full-text filtering, numerical ranges, geo-locations, and more.
+## Bauhaus HTTP APIs
 
-Filtering conditions can be combined in various ways, including `should`, `must`, and `must_not` clauses,
-ensuring that you can implement any desired business logic on top of similarity matching.
+### Reorder a Vector Pair
 
+```text
+POST /collections/{name}/segments/reorder
+```
 
-### Hybrid Search with Sparse Vectors
+All four request fields are **hexadecimal strings** representing virtual addresses:
 
-To address the limitations of vector embeddings when searching for specific keywords, Qdrant introduces support for sparse vectors in addition to the regular dense ones.
+| Field | Meaning |
+|---|---|
+| `base_a` | VMA base address for vector A |
+| `index_a` | Virtual address of vector A, despite the field name |
+| `base_b` | VMA base address for vector B |
+| `index_b` | Virtual address of vector B, despite the field name |
 
-Sparse vectors can be viewed as an generalization of BM25 or TF-IDF ranking. They enable you to harness the capabilities of transformer-based neural networks to weigh individual tokens effectively.
+For a kernel output pair, set `base_a` and `base_b` to `base`, `index_a` to `hot`, and `index_b` to `cold`.
 
+The following example requires replacing the address placeholders with actual kernel output:
 
-### Vector Quantization and On-Disk Storage
+```bash
+curl --fail-with-body -X POST \
+  http://localhost:6333/collections/wiki_passages/segments/reorder \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "base_a": "0x<VMA_BASE>",
+    "index_a": "0x<HOT_VECTOR_ADDRESS>",
+    "base_b": "0x<VMA_BASE>",
+    "index_b": "0x<COLD_VECTOR_ADDRESS>"
+  }'
+```
 
-Qdrant provides multiple options to make vector search cheaper and more resource-efficient.
-Built-in vector quantization reduces RAM usage by up to 97% and dynamically manages the trade-off between search speed and precision.
+The server resolves the addresses to internal vector offsets and requires both vectors to belong to the same segment. It then applies ID-tracker and vector-storage swaps. Successful requests return a Qdrant response with `status: "ok"` and `result: 1`.
 
+### Rebuild HNSW Graphs
 
-### Distributed Deployment
+```text
+POST /collections/{name}/segments/rebuild_graphs
+```
 
-Qdrant offers comprehensive horizontal scaling support through two key mechanisms:
-1. Size expansion via sharding and throughput enhancement via replication
-2. Zero-downtime rolling updates and seamless dynamic scaling of the collections
+After all intended swap requests complete:
 
+```bash
+curl --fail-with-body -X POST \
+  http://localhost:6333/collections/wiki_passages/segments/rebuild_graphs
+```
 
-### Highlighted Features
+The endpoint iterates through local segments and invokes graph rebuilding. The current segment implementation rebuilds the first vector field when its index is HNSW. The response result counts processed segments, including segments where rebuilding may have been skipped; inspect server logs to confirm the actual rebuilds.
 
-* **Query Planning and Payload Indexes** - leverages stored payload information to optimize query execution strategy.
-* **SIMD Hardware Acceleration** - utilizes modern CPU x86-x64 and Neon architectures to deliver better performance.
-* **Async I/O** - uses `io_uring` to maximize disk throughput utilization even on a network-attached storage.
-* **Write-Ahead Logging** - ensures data persistence with update confirmation, even during power outages.
+These endpoints operate on local shards. Distributed reordering across remote replicas is not implemented by this request path.
 
+## Source Map
 
-# Integrations
+| File | Bauhaus functionality |
+|---|---|
+| `src/actix/api/reorder.rs` | Reordering and rebuild HTTP endpoints; hexadecimal address parsing |
+| `src/actix/mod.rs` | Registration of the Bauhaus endpoints |
+| `lib/storage/src/dispatcher.rs` | Collection/shard lookup and dispatch of reorder and rebuild operations |
+| `lib/collection/src/collection_manager/holders/segment_holder.rs` | Address-to-segment and internal-offset resolution |
+| `lib/segment/src/vector_storage/chunked_mmap_vectors.rs` | Chunk lookup by base address |
+| `lib/segment/src/segment/segment_ops.rs` | Vector/ID swap coordination and graph rebuild entry point |
+| `lib/segment/src/id_tracker/immutable_id_tracker.rs` | ID mappings, deletion bits, and version swaps for the immutable tracker |
+| `lib/segment/src/vector_storage/dense/appendable_dense_vector_storage.rs` | Appendable dense-vector swap implementation |
+| `lib/segment/src/index/hnsw_index/hnsw.rs` | HNSW reconstruction |
 
-Examples and/or documentation of Qdrant integrations:
+## Paper
 
-- [Cohere](https://docs.cohere.com/docs/qdrant-and-cohere) ([blogpost on building a QA app with Cohere and Qdrant](https://qdrant.tech/articles/qa-with-cohere-and-qdrant/)) - Use Cohere embeddings with Qdrant
-- [DocArray](https://docs.docarray.org/user_guide/storing/index_qdrant/) - Use Qdrant as a document store in DocArray
-- [Haystack](https://haystack.deepset.ai/integrations/qdrant-document-store) - Use Qdrant as a document store with Haystack ([blogpost](https://haystack.deepset.ai/blog/qdrant-integration)).
-- [LangChain](https://python.langchain.com/docs/integrations/providers/qdrant/) ([blogpost](https://qdrant.tech/articles/langchain-integration/)) - Use Qdrant as a memory backend for LangChain.
-- [LlamaIndex](https://gpt-index.readthedocs.io/en/latest/examples/vector_stores/QdrantIndexDemo.html) - Use Qdrant as a Vector Store with LlamaIndex.
-- [OpenAI - ChatGPT retrieval plugin](https://github.com/openai/chatgpt-retrieval-plugin/blob/main/docs/providers/qdrant/setup.md) - Use Qdrant as a memory backend for ChatGPT
-- [Microsoft Semantic Kernel](https://devblogs.microsoft.com/semantic-kernel/the-power-of-persistent-memory-with-semantic-kernel-and-qdrant-vector-database/) - Use Qdrant as persistent memory with Semantic Kernel
+Kyungbin Kim et al., **“Bauhaus: Restructuring Vector Database for LLM Retrieval on CXL-Based Tiered Memory,”** IEEE Transactions on Computers, vol. 75, no. 4, April 2026.
 
-## Contacts
+DOI: [10.1109/TC.2026.3656215](https://doi.org/10.1109/TC.2026.3656215)
 
-- Have questions? Join our [Discord channel](https://qdrant.to/discord) or mention [@qdrant_engine on Twitter](https://qdrant.to/twitter)
-- Want to stay in touch with latest releases? Subscribe to our [Newsletters](https://qdrant.tech/subscribe/)
-- Looking for a managed cloud? Check [pricing](https://qdrant.tech/pricing/), need something personalised? We're at [info@qdrant.tech](mailto:info@qdrant.tech)
+## Acknowledgments and License
 
-## License
+This repository builds on [Qdrant](https://github.com/qdrant/qdrant), an open-source vector similarity search engine. Standard Qdrant documentation is available in [docs/QUICK_START.md](docs/QUICK_START.md) and the bundled `docs/` directory.
 
-Qdrant is licensed under the Apache License, Version 2.0. View a copy of the [License file](https://github.com/qdrant/qdrant/blob/master/LICENSE).
+Qdrant is licensed under Apache License 2.0. See [LICENSE](LICENSE) and the source-file notices. The Bauhaus kernel and HMSDK components have their own applicable licenses.
